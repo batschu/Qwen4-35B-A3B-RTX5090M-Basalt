@@ -1,0 +1,32 @@
+[Unit]
+Description=Basalt: Qwen4-35B-A3B NVFP4 + MTP 1M Elastic KV + Dynamic Vision (OpenAI API on :8080)
+After=network-online.target nvidia-persistenced.service nvidia-powerd.service olares-perfmode.service
+Wants=network-online.target
+
+[Service]
+User=olares
+Group=olares
+LimitMEMLOCK=infinity
+LimitNOFILE=65536
+ExecStartPre=+/bin/sh -c "sync; echo 3 > /proc/sys/vm/drop_caches"
+ExecStart=/opt/basalt-qwen4/bin/basalt serve /srv/models/basalt/Qwen4-35B-A3B-NVFP4.basalt \
+  --python /opt/basalt-qwen4/.venv/bin/python \
+  --alias qwen4-35b-a3b \
+  --host 0.0.0.0 --port 8080 \
+  --api-key-file /etc/llama/api-key \
+  --allowed-host "*" \
+  --vision dynamic \
+  --max-context 1048576 \
+  --kv int8 \
+  --max-running 8 \
+  --resident-experts \
+  --pool-affinity auto \
+  --vram-reserve-mib 600 \
+  --conversation-cache-mib 16384 \
+  --idle-unload 600 \
+  --min-free-vram-mib 20000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

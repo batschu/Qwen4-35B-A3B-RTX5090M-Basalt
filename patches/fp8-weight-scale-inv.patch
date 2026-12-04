@@ -1,0 +1,22 @@
+diff --git a/tools/convert/checkpoint.py b/tools/convert/checkpoint.py
+index cbb305e1..e1f2b9a2 100644
+--- a/tools/convert/checkpoint.py
++++ b/tools/convert/checkpoint.py
+@@ -269,7 +269,7 @@ class CheckpointExperts:
+         shapes = {"gate_proj": (ff, h), "up_proj": (ff, h), "down_proj": (h, ff)}
+         self.blob = 2 * ff * S.nvfp4_row_bytes(h) + h * S.nvfp4_row_bytes(ff) + S.NVFP4_TAIL
+         self.gu_type = self.d_type = NVFP4
+-        known = {f"{r}.{k}" for r in self.ROLES for k in ("weight", "weight_scale", "weight_scale_2", "input_scale",
++        known = {f"{r}.{k}" for r in self.ROLES for k in ("weight", "weight_scale", "weight_scale_2", "weight_scale_inv", "input_scale",
+                                                           "weight_scale" + CSF_FIXED, "weight_scale" + CSF_EXC)}
+         for k in ck.t:
+             m = re.fullmatch(r"model\.language_model\.layers\.(\d+)\.mlp\.experts\.(\d+)\.(.+)", k)
+@@ -448,7 +448,7 @@ GLOBAL = {
+ }
+ # read for the metadata or written elsewhere (experts, the n-gram table); the drafter and vision come from the base pack
+ SKIP = re.compile(r"^(mtp\.|model\.visual\.|model\.language_model\.layers\.\d+\.(mlp\.experts\.|ple\.ple_embedding\.))")
+-QUANT_SIDE = re.compile(r"\.(weight_scale|weight_scale_2|input_scale|weight_global_scale|input_global_scale)$")
++QUANT_SIDE = re.compile(r"\.(weight_scale|weight_scale_2|weight_scale_inv|input_scale|weight_global_scale|input_global_scale)$")
+ METHODS = {
+     "id": "as stored",
+     "norm": "bf16 + 1 in f32 (exact)",
