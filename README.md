@@ -42,6 +42,19 @@ Same prompts, same service flags, same machine. Greedy SHA-256 hashes stayed bit
 
 Rollback artifacts on the box: `/opt/basalt-qwen4-maxrio-rollback-6bd4e414/` (binary + unit + `--before-load` patch). Recipe helpers: `scripts/bench-live-decode.sh`, `scripts/upgrade-maxrio-4e74c44.sh`, `patches/before-load.patch`.
 
+### 2026-12-04 Basalt levers A/B (same `4e74c44` binary, production flags)
+
+| Arm | Greedy mean | Python greedy | `c=8` agg | Bit-exact vs baseline | Verdict |
+| --- | ---: | ---: | ---: | :---: | --- |
+| baseline (`--kv int8`) | 353.3 | 510.0 | 559.6 | yes | control |
+| `a3b_down_stream_min=65` | 353.8 | 510.9 | 566.1 | yes | noise |
+| `a3b_down_stream_min=1000000` | 352.3 | 508.9 | 567.3 | yes | noise |
+| **`--ple-io ram`** | **363.0** | **522.8** | **571.5** | **yes** | **SHIP** (+2.7% mean) |
+| `--kv k8v4` | 338.0 | 493.4 | 21.5 | no | no (multi-stream collapses; no shared-window kernel) |
+| `--kv nvfp4` | 358.2 | **530.0** | 24.0 | no | solo-only; keep for later 1M/solo profile, not `--max-running 8` |
+
+Live confirm after enabling `--ple-io ram`: greedy mean **361.8**, Python **521.0**, `c=8` **572.9**, hashes unchanged (`bb3f32d650` / `56189b7c76` / `caff6644ae`).
+
 ---
 
 ## Why a 42.3 GiB Pack Fits 100% Resident in 21.4 GiB VRAM

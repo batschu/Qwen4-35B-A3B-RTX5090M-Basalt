@@ -18,6 +18,7 @@ ExecStart=/opt/basalt-qwen4-maxrio/bin/basalt serve /srv/models/basalt/Qwen4-35B
   --vision dynamic \
   --max-context 1048576 \
   --kv int8 \
+  --ple-io ram \
   --max-running 8 \
   --resident-experts \
   --pool-affinity auto \
