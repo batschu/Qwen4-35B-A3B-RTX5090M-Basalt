@@ -3,7 +3,8 @@
 Production recipe for running **`Qwen4-35B-A3B`** (NVFP4 + built-in MTP drafter + Dynamic Vision + 1,048,576-token Elastic INT8 KV) **100% GPU-resident** on a **24 GB NVIDIA RTX 5090 Laptop GPU** (tested on an Olares One — applies directly to 24 GB Blackwell laptops & compact 5090M boxes, and scales down to 16 GB Blackwell cards with RAM expert tiering).
 
 - **Live Recipe Page:** https://batschu.com/recipes/qwen4-35b-a3b-rtx5090m/
-- **Model Family:** [`Qwen/Qwen4-35B-A3B`](https://huggingface.co/Qwen/Qwen4-35B-A3B) (or [`RadixArk/Qwen4-35B-A3B-NVFP4`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4) / [`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8))
+- **Pre-Converted `.basalt` Pack (Hugging Face):** [`batschu/Qwen4-35B-A3B-NVFP4-Basalt`](https://huggingface.co/batschu/Qwen4-35B-A3B-NVFP4-Basalt) (`42.26 GiB`, ready to serve — no conversion needed)
+- **Upstream Base Model:** [`Qwen/Qwen4-35B-A3B`](https://huggingface.co/Qwen/Qwen4-35B-A3B) / [`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8)
 - **Engine:** [Basalt](https://github.com/jesdga95/basalt) `0.6.2` (`da89c7ca`, `sm_120` Blackwell NVFP4 kernels)
 
 ---
@@ -118,10 +119,17 @@ python3 -m venv .venv
 # Follow Basalt's build script / CMake instructions for your CUDA toolkit to build bin/basalt
 ```
 
-### 3. Download & Convert to `.basalt` (`42.26 GiB`)
+### 3. Get the `.basalt` Pack (`42.26 GiB`)
 
-**Option A — Stock Basalt (Recommended for best quality):**
-Convert [`RadixArk/Qwen4-35B-A3B-NVFP4`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4) (calibrated NVFP4 scales — KLD `0.0196`, Top-1 `95.69%` vs BF16) or official [`Qwen/Qwen4-35B-A3B`](https://huggingface.co/Qwen/Qwen4-35B-A3B) (BF16 — KLD `0.0230`, Top-1 `95.19%`):
+**Option 1 — Direct Download from Hugging Face (Fastest — Ready to Run):**
+Pull the exact pre-converted pack benchmarked in this repo directly from [`batschu/Qwen4-35B-A3B-NVFP4-Basalt`](https://huggingface.co/batschu/Qwen4-35B-A3B-NVFP4-Basalt) (SHA-256: `8b547b03c5be28f8738545cfe82d5b02ebd0a337368b39ffb30310f2c7de94c5`):
+```bash
+hf download batschu/Qwen4-35B-A3B-NVFP4-Basalt Qwen4-35B-A3B-NVFP4.basalt \
+  --local-dir /srv/models/basalt
+```
+
+**Option 2 — Convert Yourself (Optional):**
+Convert [`RadixArk/Qwen4-35B-A3B-NVFP4`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4) (calibrated NVFP4 scales — KLD `0.0196`, Top-1 `95.69%` vs BF16) or official [`Qwen/Qwen4-35B-A3B`](https://huggingface.co/Qwen/Qwen4-35B-A3B) (BF16) with stock Basalt:
 ```bash
 hf download RadixArk/Qwen4-35B-A3B-NVFP4 --local-dir /srv/models/hf/Qwen4-35B-A3B-NVFP4
 /opt/basalt-qwen4/.venv/bin/python /opt/basalt-qwen4/tools/convert/convert.py \
@@ -129,8 +137,7 @@ hf download RadixArk/Qwen4-35B-A3B-NVFP4 --local-dir /srv/models/hf/Qwen4-35B-A3
   --out /srv/models/basalt/Qwen4-35B-A3B-NVFP4.basalt
 ```
 
-**Option B — Converting from `Qwen/Qwen4-35B-A3B-FP8` (Smaller ~56 GB HF download):**
-Basalt `da89c7ca` already contains block-FP8 dequantization, but `tools/convert/checkpoint.py` omits `weight_scale_inv` from its tensor allowlist. Apply the included 2-line patch before converting:
+Or convert from [`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8) by applying the included 2-line patch (`patches/fp8-weight-scale-inv.patch`) first:
 ```bash
 git -C /opt/basalt-qwen4 apply /path/to/patches/fp8-weight-scale-inv.patch
 hf download Qwen/Qwen4-35B-A3B-FP8 --local-dir /srv/models/hf/Qwen4-35B-A3B-FP8
@@ -179,7 +186,8 @@ https://github.com/batschu/Qwen4-35B-A3B-RTX5090M-Basalt
 Steps:
 1. If running on Olares One, install ioport and enable configs/olares-perfmode.service to unlock 175 W GPU TGP.
 2. Clone https://github.com/jesdga95/basalt into /opt/basalt-qwen4, create its Python venv, and build bin/basalt with Blackwell sm_120 CUDA support.
-3. Download RadixArk/Qwen4-35B-A3B-NVFP4 (recommended calibrated NVFP4) or Qwen/Qwen4-35B-A3B (BF16) and convert with tools/convert/convert.py to /srv/models/basalt/Qwen4-35B-A3B-NVFP4.basalt (42.3 GiB). If converting Qwen/Qwen4-35B-A3B-FP8 instead, apply patches/fp8-weight-scale-inv.patch first.
+3. Download the pre-converted pack directly from Hugging Face (no conversion required):
+   `hf download batschu/Qwen4-35B-A3B-NVFP4-Basalt Qwen4-35B-A3B-NVFP4.basalt --local-dir /srv/models/basalt` (42.26 GiB).
 4. Generate /etc/llama/api-key (chmod 600) if missing.
 5. Install configs/basalt-qwen4.service to /etc/systemd/system/basalt-qwen4.service (keep --vision dynamic --max-context 1048576 --kv int8 --max-running 8 --resident-experts --conversation-cache-mib 16384), reload systemd, and start the service.
 6. Run scripts/smoke-test.sh to confirm n_ctx=1048576, image modality, ~300+ tok/s Python decode, and clean reasoning_effort separation.
