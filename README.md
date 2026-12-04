@@ -5,26 +5,25 @@ Production recipe for running **`Qwen4-35B-A3B`** (NVFP4 + graphed **DFlash 2** 
 - **Live Recipe Page:** https://batschu.com/recipes/qwen4-35b-a3b-rtx5090m/
 - **Pre-Converted `.basalt` Pack (Hugging Face):** [`batschu/Qwen4-35B-A3B-NVFP4-Basalt`](https://huggingface.co/batschu/Qwen4-35B-A3B-NVFP4-Basalt) (`42.26 GiB`, ready to run — no conversion needed)
 - **DFlash 2 Block Drafter:** [`RadixArk/Qwen4-35B-A3B-Dflash2`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) (`754 MiB`)
-- **Engine:** [`Maxrio9/basalt`](https://github.com/Maxrio9/basalt/tree/qwen4-nvfp4) branch `qwen4-nvfp4` (`40b56029`, built on upstream [`jesdga95/basalt`](https://github.com/jesdga95/basalt) PR `#1263` with graphed NVFP4 DFlash 2 + planar `q80p_2048=1` LM head + TMA+MMA streaming MoE kernels)
+- **Engine:** [`Maxrio9/basalt`](https://github.com/Maxrio9/basalt/tree/qwen4-nvfp4) branch `qwen4-nvfp4` (`6bd4e414` Wave-8, built on upstream [`jesdga95/basalt`](https://github.com/jesdga95/basalt) PR `#1263` with `kBT=16/64` NVFP4 head, `hc_fused` router, graphed DFlash 2, `zero_slot` multi-request fix, and planar `q80p_2048=1` LM head)
 
 ---
 
-## Headline Measured Results (Single RTX 5090M · 24 GB · 153–165 W)
+## Headline Measured Results (Single RTX 5090M · 24 GB · 148–158 W)
 
-| Metric | Stock Basalt (MTP) | `Maxrio9` + DFlash 2 (`t=8`) | Delta |
+| Metric | Stock Basalt (MTP) | `Maxrio9` `6bd4e414` + DFlash 2 (`t=8`) | Delta |
 | --- | ---: | ---: | ---: |
-| **Peak Code / Tech Decode (`t=0.0`)** | 340.8 tok/s | **505.8–506.6 tok/s** | **+48–51%** |
-| **3-Prompt Mean Decode (Greedy `t=0.0`)** | 291.5 tok/s | **346.8 tok/s** | **+19.0%** |
-| **3-Prompt Mean Decode (Default `t=1.0`)** | 304.3 tok/s | **308.5 tok/s** (`409–479` Py) | **+1.4%** |
-| **Reasoning (`none` / `low` / `high`)** | 335 / 329 / 321 tok/s | **506.6 / 426.6 / 477.9 tok/s** | **+30–51%** |
-| **4 Parallel Streams (`c=4`)** | 395.3 tok/s | **447.9 tok/s** (`112.0` / stream) | **+13.3%** |
-| **8 Parallel Streams (`c=8`)** | 557.3 tok/s | **570.8 tok/s** (`71.3` / stream) | **+2.4%** |
+| **Peak Code Decode (`t=0.0`)** | 340.8 tok/s | **514.7 tok/s** (158 W, 55 °C) | **+51.0%** |
+| **3-Prompt Mean Decode (Greedy `t=0.0`)** | 291.5 tok/s | **353.7 tok/s** | **+21.3%** |
+| **3-Prompt Mean Decode (Default `t=1.0`)** | 304.3 tok/s | **327.6 tok/s** (`461.4` Python) | **+7.7%** |
+| **Reasoning (`none` / `low` / `high`)** | 335 / 329 / 321 tok/s | **500.1 / 437.1 / 484.7 tok/s** | **+33–51%** |
+| **4 / 8 Parallel Streams (`c=4` / `c=8`)** | 395.3 / 557.3 tok/s | **447.6 / 563.1 tok/s** (`112 / 70` per stream) | **+13.2% / +1.0%** |
 | **63K Needle-in-a-Haystack** | 243.5 tok/s (`8,169` pp) | **281.7 tok/s** (`8,192` pp · PASS) | **+15.7%** |
 | **257K Needle-in-a-Haystack** | 164.5 tok/s (`99.8%` hit) | **189.0 tok/s** (**`100.0%` hit** · PASS) | **+14.9%** |
 | **515K Needle-in-a-Haystack** | 144.4 tok/s (`97.8%` hit) | **180.1 tok/s** (`98.6%` hit · PASS) | **+24.7%** |
 | **989K (~1M) Needle-in-a-Haystack** | 89.0 tok/s (`5,057` pp) | **106.0 tok/s** (`5,063` pp · PASS · 68 °C) | **+19.1%** |
 | **Post-1M Reclaim Speed** | 346.0 tok/s | **487.7 tok/s** (`dl=5.0`, `5.1 s` offload) | **+40.9%** |
-| **VRAM (10,240/10,240 Experts Resident)** | 22.15 GiB | **21.38 GiB** | **-776 MiB** |
+| **VRAM (10,240/10,240 Experts Resident)** | 22.15 GiB | **21.37 GiB** | **-778 MiB** |
 | **Bit-Exact Greedy Parity (SHA-256)** | Reference | **100% Identical** (`bb3f32d650`, `56189b7c76`, `caff6644ae`) | **0 drift** |
 | **Dynamic Vision & Tool Calling** | 355 ms / 0 spurious | **360 ms / 0 spurious** (PASS) | Identical |
 
@@ -44,23 +43,23 @@ Production recipe for running **`Qwen4-35B-A3B`** (NVFP4 + graphed **DFlash 2** 
 
 ---
 
-## Detailed Benchmarks (`Maxrio9/basalt 40b56029` + DFlash 2 `t=8`)
+## Detailed Benchmarks (`Maxrio9/basalt 6bd4e414` Wave-8 + DFlash 2 `t=8`)
 
 ### 1. Single-Stream Decode & Reasoning Effort
 
 | Workload | Sampling | TTFT | Decode Speed | Notes / Power |
 | --- | --- | ---: | ---: | --- |
-| **Python LRU Cache + Pytest** (`700 tok`) | Greedy (`t=0.0`) | 105 ms | **505.8 tok/s** | 165 W · 61 °C · SHA-256 `56189b7c76` |
-| **Structured JSON** (`1,193 tok`, 12/12 valid) | Greedy (`t=0.0`) | 112 ms | **309.0 tok/s** | 157 W · 61 °C · SHA-256 `caff6644ae` |
-| **German Prose** (`539 tok`) | Greedy (`t=0.0`) | 220 ms | **225.8 tok/s** | 154 W · 58 °C · SHA-256 `bb3f32d650` |
-| **3-Prompt Mean (Greedy)** | `t=0.0` | 146 ms | **346.8 tok/s** | 100% bit-exact parity vs stock MTP |
-| **Python LRU Cache + Pytest** (`700 tok`) | Default (`t=1.0, p=0.95, k=20`) | 105 ms | **409.3 tok/s** | (`478.7 tok/s` on `df2_max_t=40`) |
-| **Structured JSON** (`700 tok` slice) | Default (`t=1.0, p=0.95, k=20`) | 113 ms | **306.6 tok/s** | 157 W · 62 °C |
-| **German Prose** (`553 tok`) | Default (`t=1.0, p=0.95, k=20`) | 111 ms | **209.5 tok/s** | 153 W · 60 °C |
-| **3-Prompt Mean (Default Sampling)** | `t=1.0` | 110 ms | **308.5 tok/s** | — |
-| **Reasoning `effort=none`** (`541 tok`) | Greedy (`t=0.0`) | 110 ms | **506.6 tok/s** | 0 reasoning chars, 1,285 answer chars |
-| **Reasoning `effort=low`** (`1,200 tok`) | Greedy (`t=0.0`) | 110 ms | **426.6 tok/s** | 2,038 reasoning chars, 320 answer chars |
-| **Reasoning `effort=high`** (`1,200 tok`) | Greedy (`t=0.0`) | 115 ms | **477.9 tok/s** | 1,561 reasoning chars, 829 answer chars |
+| **Python LRU Cache + Pytest** (`700 tok`) | Greedy (`t=0.0`) | 104 ms | **514.7 tok/s** | 158 W · 55 °C · SHA-256 `56189b7c76` |
+| **Structured JSON** (`1,193 tok`, 12/12 valid) | Greedy (`t=0.0`) | 113 ms | **314.4 tok/s** | 153 W · 56 °C · SHA-256 `caff6644ae` |
+| **German Prose** (`539 tok`) | Greedy (`t=0.0`) | 233 ms | **232.0 tok/s** | 148 W · 53 °C · SHA-256 `bb3f32d650` |
+| **3-Prompt Mean (Greedy)** | `t=0.0` | 150 ms | **353.7 tok/s** | 100% bit-exact parity vs stock MTP |
+| **Python LRU Cache + Pytest** (`700 tok`) | Default (`t=1.0, p=0.95, k=20`) | 102 ms | **461.4 tok/s** | 157 W · 58 °C |
+| **Structured JSON** (`700 tok` slice) | Default (`t=1.0, p=0.95, k=20`) | 113 ms | **297.0 tok/s** | 153 W · 58 °C |
+| **German Prose** (`591 tok`) | Default (`t=1.0, p=0.95, k=20`) | 110 ms | **224.6 tok/s** | 150 W · 56 °C |
+| **3-Prompt Mean (Default Sampling)** | `t=1.0` | 108 ms | **327.6 tok/s** | +7.7% vs stock MTP |
+| **Reasoning `effort=none`** (`541 tok`) | Greedy (`t=0.0`) | 110 ms | **500.1 tok/s** | 0 reasoning chars, 1,285 answer chars |
+| **Reasoning `effort=low`** (`1,200 tok`) | Greedy (`t=0.0`) | 110 ms | **437.1 tok/s** | 2,038 reasoning chars, 320 answer chars |
+| **Reasoning `effort=high`** (`1,200 tok`) | Greedy (`t=0.0`) | 115 ms | **484.7 tok/s** | 1,561 reasoning chars, 829 answer chars |
 
 ### 2. Long-Context Prefill & Needle-in-a-Haystack (63K → 989K Tokens!)
 
@@ -80,9 +79,9 @@ Unique synthetic log archives with a single `[VERIFIED_ARCHIVE]` passphrase at 5
 
 | Parallel Streams | Wall Time | Aggregate Throughput | Per-Stream Speed | VRAM / Power / Temp |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 1.02 s | **251.4 tok/s** | 251.4 tok/s | 22.2 GiB · 162 W · 63 °C |
-| **4** | 2.29 s | **447.9 tok/s** | **112.0 tok/s** | 22.2 GiB · 161 W · 63 °C |
-| **8** | 3.59 s | **570.8 tok/s** | **71.3 tok/s** | 22.2 GiB · 157 W · 63 °C |
+| 1 | 0.98 s | **261.4 tok/s** | 261.4 tok/s | 22.2 GiB · 153 W · 59 °C |
+| **4** | 2.29 s | **447.6 tok/s** | **111.9 tok/s** | 22.2 GiB · 156 W · 60 °C |
+| **8** | 3.64 s | **563.1 tok/s** | **70.4 tok/s** | 22.2 GiB · 153 W · 60 °C |
 
 ---
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=Basalt (Maxrio9 40b56029): Qwen4-35B-A3B NVFP4 + DFlash2 + 1M Elastic KV + Dynamic Vision (OpenAI API on :8080)
+Description=Basalt (Maxrio9 6bd4e414): Qwen4-35B-A3B NVFP4 + DFlash2 + 1M Elastic KV + Dynamic Vision (OpenAI API on :8080)
 After=network-online.target nvidia-persistenced.service nvidia-powerd.service olares-perfmode.service
 Wants=network-online.target
 
