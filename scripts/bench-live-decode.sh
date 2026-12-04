@@ -7,7 +7,7 @@ API_KEY="${API_KEY:-$(cat /etc/llama/api-key)}"
 LABEL="${1:-live}"
 OUT="${2:-/tmp/bench_${LABEL}.log}"
 
-/opt/basalt-qwen4/.venv/bin/python - "$API_KEY" "$LABEL" 2>&1 | tee "$OUT" <<'PYEOF'
+/opt/basalt-qwen4/.venv/bin/python - "$API_KEY" "$LABEL" <<'PYEOF' 2>&1 | tee "$OUT"
 import concurrent.futures, hashlib, json, subprocess, sys, time, urllib.request
 
 API_KEY, LABEL = sys.argv[1], sys.argv[2]
