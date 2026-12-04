@@ -1,5 +1,5 @@
 [Unit]
-Description=Basalt: Qwen4-35B-A3B NVFP4 + MTP 1M Elastic KV + Dynamic Vision (OpenAI API on :8080)
+Description=Basalt (Maxrio9 40b56029): Qwen4-35B-A3B NVFP4 + DFlash2 + 1M Elastic KV + Dynamic Vision (OpenAI API on :8080)
 After=network-online.target nvidia-persistenced.service nvidia-powerd.service olares-perfmode.service
 Wants=network-online.target
 
@@ -9,7 +9,7 @@ Group=olares
 LimitMEMLOCK=infinity
 LimitNOFILE=65536
 ExecStartPre=+/bin/sh -c "sync; echo 3 > /proc/sys/vm/drop_caches"
-ExecStart=/opt/basalt-qwen4/bin/basalt serve /srv/models/basalt/Qwen4-35B-A3B-NVFP4.basalt \
+ExecStart=/opt/basalt-qwen4-maxrio/bin/basalt serve /srv/models/basalt/Qwen4-35B-A3B-NVFP4.basalt \
   --python /opt/basalt-qwen4/.venv/bin/python \
   --alias qwen4-35b-a3b \
   --host 0.0.0.0 --port 8080 \
@@ -23,6 +23,10 @@ ExecStart=/opt/basalt-qwen4/bin/basalt serve /srv/models/basalt/Qwen4-35B-A3B-NV
   --pool-affinity auto \
   --vram-reserve-mib 600 \
   --conversation-cache-mib 16384 \
+  --answer-room 0 \
+  --spec 8 \
+  --dflash2 /srv/models/hf/Qwen4-35B-A3B-Dflash2 \
+  --exp df2_max_t=8,df2_solo_policy=0,q80p_2048=1 \
   --idle-unload 600 \
   --min-free-vram-mib 20000
 Restart=on-failure
