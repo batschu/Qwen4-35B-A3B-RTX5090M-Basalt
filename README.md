@@ -5,19 +5,19 @@ Production recipe for running **`Qwen4-35B-A3B`** (NVFP4 + graphed **DFlash 2** 
 - **Live Recipe Page:** https://batschu.com/recipes/qwen4-35b-a3b-rtx5090m/
 - **Pre-Converted `.basalt` Pack (Hugging Face):** [`batschu/Qwen4-35B-A3B-NVFP4-Basalt`](https://huggingface.co/batschu/Qwen4-35B-A3B-NVFP4-Basalt) (`42.26 GiB`, ready to run — no conversion needed)
 - **DFlash 2 Block Drafter:** [`RadixArk/Qwen4-35B-A3B-Dflash2`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) (`754 MiB`)
-- **Engine:** [`Maxrio9/basalt`](https://github.com/Maxrio9/basalt/tree/qwen4-nvfp4) branch `qwen4-nvfp4` (`6bd4e414` Wave-8, built on upstream [`jesdga95/basalt`](https://github.com/jesdga95/basalt) PR `#1263` with `kBT=16/64` NVFP4 head, `hc_fused` router, graphed DFlash 2, `zero_slot` multi-request fix, and planar `q80p_2048=1` LM head)
+- **Engine:** [`Maxrio9/basalt`](https://github.com/Maxrio9/basalt/tree/qwen4-nvfp4) branch `qwen4-nvfp4` (`4e74c44`, includes Wave-8 `6bd4e414` plus upstream DFlash 2 `commit_window` batching from [`jesdga95/basalt#1303`](https://github.com/jesdga95/basalt/pull/1303) / `9de6226`, A3B expert-width fixes, and QSA prompt-attention tiles)
 
 ---
 
 ## Headline Measured Results (Single RTX 5090M · 24 GB · 148–158 W)
 
-| Metric | Stock Basalt (MTP) | `Maxrio9` `6bd4e414` + DFlash 2 (`t=8`) | Delta |
+| Metric | Stock Basalt (MTP) | `Maxrio9` `4e74c44` + DFlash 2 (`t=8`) | Delta |
 | --- | ---: | ---: | ---: |
-| **Peak Code Decode (`t=0.0`)** | 340.8 tok/s | **514.7 tok/s** (158 W, 55 °C) | **+51.0%** |
-| **3-Prompt Mean Decode (Greedy `t=0.0`)** | 291.5 tok/s | **353.7 tok/s** | **+21.3%** |
-| **3-Prompt Mean Decode (Default `t=1.0`)** | 304.3 tok/s | **327.6 tok/s** (`461.4` Python) | **+7.7%** |
-| **Reasoning (`none` / `low` / `high`)** | 335 / 329 / 321 tok/s | **500.1 / 437.1 / 484.7 tok/s** | **+33–51%** |
-| **4 / 8 Parallel Streams (`c=4` / `c=8`)** | 395.3 / 557.3 tok/s | **447.6 / 563.1 tok/s** (`112 / 70` per stream) | **+13.2% / +1.0%** |
+| **Peak Code Decode (`t=0.0`)** | 340.8 tok/s | **512–515 tok/s** (158 W) | **+50–51%** |
+| **3-Prompt Mean Decode (Greedy `t=0.0`)** | 291.5 tok/s | **354 tok/s** | **+21%** |
+| **3-Prompt Mean Decode (Default `t=1.0`)** | 304.3 tok/s | **325–333 tok/s** | **+7–9%** |
+| **Reasoning (`none` / `low` / `high`)** | 335 / 329 / 321 tok/s | **511 / 439 / 479 tok/s** | **+33–52%** |
+| **4 / 8 Parallel Streams (`c=4` / `c=8`)** | 395.3 / 557.3 tok/s | **446 / 569 tok/s** (`112 / 71` per stream) | **+13% / +2%** |
 | **63K Needle-in-a-Haystack** | 243.5 tok/s (`8,169` pp) | **281.7 tok/s** (`8,192` pp · PASS) | **+15.7%** |
 | **257K Needle-in-a-Haystack** | 164.5 tok/s (`99.8%` hit) | **189.0 tok/s** (**`100.0%` hit** · PASS) | **+14.9%** |
 | **515K Needle-in-a-Haystack** | 144.4 tok/s (`97.8%` hit) | **180.1 tok/s** (`98.6%` hit · PASS) | **+24.7%** |
@@ -28,6 +28,19 @@ Production recipe for running **`Qwen4-35B-A3B`** (NVFP4 + graphed **DFlash 2** 
 | **Dynamic Vision & Tool Calling** | 355 ms / 0 spurious | **360 ms / 0 spurious** (PASS) | Identical |
 
 > **Why `df2_max_t=8` beats `df2_max_t=40` on 24 GB / 175 W laptops:** We also tested `df2_max_t=40` (the 32 GB RTX 5090 desktop setting). Single-stream speed was identical (`346.7` vs `346.8 tok/s`), but at 8 concurrent streams `df2_max_t=40` hit the 171 W laptop power cap and dropped to `521.8 tok/s`, whereas `df2_max_t=8` hit **`570.8 tok/s`** at 157 W and used less VRAM.
+
+### 2026-12-04 live A/B on olares-70e3 (`6bd4e414` → `4e74c44`)
+
+Same prompts, same service flags, same machine. Greedy SHA-256 hashes stayed bit-exact (`bb3f32d650`, `56189b7c76`, `caff6644ae`). Solo decode stayed within noise; 8-stream aggregate picked up the DFlash 2 batch-window work:
+
+| Workload | `6bd4e414` (before) | `4e74c44` (after) | Delta |
+| --- | ---: | ---: | ---: |
+| Greedy 3-prompt mean | 354.4 tok/s | 354.1 tok/s | −0.3 |
+| Python greedy | 513.1 tok/s | 512.0 tok/s | −1.1 |
+| Concurrency `c=8` | 558.3 tok/s | **569.4 tok/s** | **+11.1 (+2.0%)** |
+| VRAM warm | 21.37 GiB | 21.37 GiB | 0 |
+
+Rollback artifacts on the box: `/opt/basalt-qwen4-maxrio-rollback-6bd4e414/` (binary + unit + `--before-load` patch). Recipe helpers: `scripts/bench-live-decode.sh`, `scripts/upgrade-maxrio-4e74c44.sh`, `patches/before-load.patch`.
 
 ---
 
@@ -43,7 +56,7 @@ Production recipe for running **`Qwen4-35B-A3B`** (NVFP4 + graphed **DFlash 2** 
 
 ---
 
-## Detailed Benchmarks (`Maxrio9/basalt 6bd4e414` Wave-8 + DFlash 2 `t=8`)
+## Detailed Benchmarks (`Maxrio9/basalt` Wave-8 family + DFlash 2 `t=8`)
 
 ### 1. Single-Stream Decode & Reasoning Effort
 

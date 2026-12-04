@@ -1,5 +1,5 @@
 [Unit]
-Description=Basalt (Maxrio9 6bd4e414): Qwen4-35B-A3B NVFP4 + DFlash2 + 1M Elastic KV + Dynamic Vision (OpenAI API on :8080)
+Description=Basalt (Maxrio9 4e74c44): Qwen4-35B-A3B NVFP4 + DFlash2 + 1M Elastic KV + Dynamic Vision (OpenAI API on :8080)
 After=network-online.target nvidia-persistenced.service nvidia-powerd.service olares-perfmode.service
 Wants=network-online.target
 
@@ -28,7 +28,8 @@ ExecStart=/opt/basalt-qwen4-maxrio/bin/basalt serve /srv/models/basalt/Qwen4-35B
   --dflash2 /srv/models/hf/Qwen4-35B-A3B-Dflash2 \
   --exp df2_max_t=8,df2_solo_policy=0,q80p_2048=1 \
   --idle-unload 600 \
-  --min-free-vram-mib 20000
+  --min-free-vram-mib 20000 \
+  --before-load /usr/local/bin/drain-af-worker.sh
 Restart=on-failure
 RestartSec=5
 
