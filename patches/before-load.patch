@@ -1,0 +1,34 @@
+diff --git a/serve/config.py b/serve/config.py
+index da8159c5..96205351 100644
+--- a/serve/config.py
++++ b/serve/config.py
+@@ -23,7 +23,7 @@ CONFIG_PATHS = ("model", "tokenizer", "image-dir")       # relative to the confi
+ # a model entry's own, and what it may also inherit from the top-level "engine"; other server options are the server's
+ ENTRY_OPTIONS = frozenset({"model", "alias"})
+ MODEL_OPTIONS = frozenset({
+-    "gpu", "gpu-mode", "gpu-share", "vision", "parallel", "max-running", "kv-pool", "idle-sleep", "idle-unload", "min-free-vram-mib", "fit-max-tokens",
++    "gpu", "gpu-mode", "gpu-share", "vision", "parallel", "max-running", "kv-pool", "idle-sleep", "idle-unload", "min-free-vram-mib", "before-load", "fit-max-tokens",
+     "grammar", "reasoning-effort", "reasoning-budget-tokens", "thinking-loop-tokens", "answer-room", "temperature", "top-p", "top-k", "min-p",
+     "presence-penalty", "frequency-penalty", "repetition-penalty", "penalty-last-n", "seed", "video-max-tokens"})
+ GRAMMAR_DEFAULT = True                      # the `grammar` option when neither the file nor the command line sets it
+@@ -726,6 +726,8 @@ def build_parser() -> argparse.ArgumentParser:
+                         help=f"default {key.replace('-', '_')} for requests that leave it out, over the model file's: {text}")
+     ap.add_argument("--min-free-vram-mib", type=int, default=None,
+                     help="load an unloaded model only when this much VRAM is free, else answer 503")
++    ap.add_argument("--before-load", type=str, default=None,
++                    help="shell command run before loading an unloaded model (e.g. drain asset worker)")
+     ap.add_argument("--reasoning-effort", type=str.lower, choices=("none", "low", "medium", "high", "xhigh", "max"),
+                     default=None, help="default reasoning effort for requests that name none (no effort, thinking "
+                                        "switch or budget); unset, the model's template decides")
+diff --git a/serve/server.py b/serve/server.py
+index 0c4759af..48d456df 100644
+--- a/serve/server.py
++++ b/serve/server.py
+@@ -389,6 +389,7 @@ def build_model(a, cfg: dict, logs, multi: bool, known) -> Service:
+     svc.idle_unload_s = a.idle_unload or 0
+     svc.idle_sleep_s = a.idle_sleep or 0
+     svc.min_free_vram_mib = a.min_free_vram_mib or 0
++    svc.before_load = a.before_load or None
+     svc.reasoning_budget_tokens = a.reasoning_budget_tokens or 0
+     svc.answer_room = a.answer_room
+     svc.reasoning_effort = a.reasoning_effort
