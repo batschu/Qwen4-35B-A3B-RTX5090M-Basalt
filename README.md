@@ -89,6 +89,18 @@ Same script (`scripts/bench-live-decode.sh`), same service flags, model loaded f
 
 The older headline table (514.7 tok/s peak Python, 353.7 greedy mean) is the 4 December suite, not this paired run. Today's `4e74c440` arm was already faster than that writeup, so only the two columns above are the RC2 delta.
 
+### 2026-12-05 needle-in-a-haystack on `d3ddafb4`
+
+Same shape as the table above: one `[VERIFIED_ARCHIVE]` passphrase at 50% depth, unique log lines, greedy, `max_tokens 48`. All four needles came back exactly. Engine prefill is the `pp=` line from the service log. The 64K–512K rows ran after two short calibration prompts; the ~1M row is a fresh service start. Answers were 10–12 tokens, so the decode column is a short reply, not the longer generation from 4 December.
+
+| Prompt tokens | TTFT | Engine prefill | Engine decode | Expert cache | VRAM / RAM | Needle |
+| ---: | ---: | ---: | ---: | --- | --- | --- |
+| **69,232** | 8.7 s | **8,466 tok/s** | 354.8 tok/s | not printed (`dl=2.8`) | 21.7 / 49.9 GiB | **PASS** `MAPLE-ORBIT-4418` |
+| **289,163** | 38.9 s | **7,505 tok/s** | 212.8 tok/s | **99.9%** hit, 0.7% PCIe | 22.7 / 50.6 GiB | **PASS** `CEDAR-RIDGE-2207` |
+| **578,259** | 92.3 s | **6,368 tok/s** | 158.9 tok/s | **97.4%** hit, 6.5% PCIe | 22.7 / 53.9 GiB | **PASS** `BIRCH-LANTERN-8831` |
+| **987,121** | 191.6 s | **5,161 tok/s** | 89.4 tok/s | **85.9%** hit, 25.3% PCIe | 22.8 GiB, 63 °C / 48.5 GiB | **PASS** `ASPEN-VECTOR-1190` |
+| **Reclaim** (40 pt) | 5.0 s | — | 412.0 tok/s | `dl=3.7` | 20.9 GiB | **PASS** `PINE-RECLAIM-7712` |
+
 ---
 
 ## Why a 42.3 GiB Pack Fits 100% Resident in 21.4 GiB VRAM
