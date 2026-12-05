@@ -5,7 +5,7 @@ Production recipe for running **`Qwen4-35B-A3B`** (NVFP4 + graphed **DFlash 2** 
 - **Live Recipe Page:** https://batschu.com/recipes/qwen4-35b-a3b-rtx5090m/
 - **Pre-Converted `.basalt` Pack (Hugging Face):** [`batschu/Qwen4-35B-A3B-NVFP4-Basalt`](https://huggingface.co/batschu/Qwen4-35B-A3B-NVFP4-Basalt) (`42.26 GiB`, ready to run — no conversion needed)
 - **DFlash 2 Block Drafter:** [`RadixArk/Qwen4-35B-A3B-Dflash2`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) (`754 MiB`)
-- **Engine (measured pin):** [`Maxrio9/basalt`](https://github.com/Maxrio9/basalt/commit/4e74c440c1feafe52050b5a7c81c3d1e988e2bcc) `qwen4-nvfp4` @ **`4e74c440c1feafe52050b5a7c81c3d1e988e2bcc`** (Wave-8 `6bd4e414` plus DFlash 2 `commit_window` batching from [`jesdga95/basalt#1303`](https://github.com/jesdga95/basalt/pull/1303) / `9de6226`, A3B expert-width fixes, and QSA prompt-attention tiles). Checkout this commit. On 2026-12-05 the branch tip moved to Unified RC2 [`d3ddafb4`](https://github.com/Maxrio9/basalt/commit/d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c); those 5090M numbers were **not** measured on RC2.
+- **Engine (measured pin):** [`Maxrio9/basalt`](https://github.com/Maxrio9/basalt/commit/d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c) `qwen4-nvfp4` @ **`d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c`** (Unified RC2). Same flags as the laptop recipe (`df2_max_t=8`, `--ple-io ram`, external DFlash 2). On 2026-12-05 this replaced `4e74c440` after a same-box A/B: greedy SHA-256 stayed `bb3f32d650` / `56189b7c76` / `caff6644ae`, greedy mean **365.5 → 370.0 tok/s** (repeat **376.8**), `c=8` **581.1 → 596.8** (repeat **592.4**). Apply `patches/before-load.patch` after checkout; RC2 still does not expose `--before-load` on its own.
 - **Upstream recipe set:** [`aktor-lab/Qwen4-Basalt-NVFP4`](https://github.com/aktor-lab/Qwen4-Basalt-NVFP4) (Lasse & Niklas Lenz). The 24 GB laptop deltas are in [How this differs](#how-this-differs-from-aktor-labqwen4-basalt-nvfp4).
 - **Production PLE path:** `--ple-io ram` on the Olares One (96 GB DDR5). Same-box confirm after the flag flip: greedy mean **361.8 tok/s**, Python **521.0 tok/s**, `c=8` **572.9 tok/s**, SHA-256 unchanged (`bb3f32d650`, `56189b7c76`, `caff6644ae`).
 
@@ -65,13 +65,29 @@ Live confirm after enabling `--ple-io ram`: greedy mean **361.8**, Python **521.
 
 | Topic | aktor-lab (2026-12-05) | This 5090M recipe |
 | --- | --- | --- |
-| Engine | `qwen4-nvfp4` tip **`d3ddafb4`** (Unified RC2). Auto-selects a pack's bundled DFlash2 section on one `sm_120` card. | Stay on measured **`4e74c440`**. `git clone -b qwen4-nvfp4` without a checkout now builds RC2. RC2 is not re-benched here (wide `Q8_0` head, `c=1` decode fusion, `MADV_RANDOM` 16 GB fix, bundled-DF2 default). |
+| Engine | `qwen4-nvfp4` tip **`d3ddafb4`** (Unified RC2). Auto-selects a pack's bundled DFlash2 section on one `sm_120` card. | **Now the measured pin** on this 5090M, same laptop flags. Greedy outputs matched `4e74c440` exactly. Our FP8 pack has no bundled drafter, so `--dflash2` stays. RC2 does not accept `--before-load` until `patches/before-load.patch`. |
 | Launcher tier | `--tier 32gb-5090` is the 32 GB desktop card (`df2_max_t=40` at 8K). The agent prompt sends **15–24 GB** VRAM to `--tier 16gb` (`--mmap-experts`, partial residency). | A 5090M reports ~24 GB and still holds **10,240/10,240** experts resident (`21.37 GiB`). Do not use `--tier 16gb` or `--mmap-experts`. Do not copy `df2_max_t=40`: single-stream was a tie (`346.7` vs `346.8 tok/s`), but at `c=8` it hit the 171 W cap (`521.8` vs **`570.8 tok/s`** at 157 W for `t=8`). |
 | PLE | `--ple-io ram` when host `MemTotal >= 60 GiB` (lever from [`CallitaCrushes/blackwell-builder-lab`](https://github.com/CallitaCrushes/blackwell-builder-lab) `132aba88`). Stages ~20.3 GiB in host RAM, ~3–9 s extra load, bit-exact. Their 32 GB 5090 saw **+0.5–1.1%**. | **Shipped**, and larger on this box: levers A/B **363.0 / 522.8 / 571.5** vs `direct` **353.3 / 510.0 / 559.6** (mean / Python / `c=8`), then live **361.8 / 521.0 / 572.9**. `a3b_down_stream_min=65` and `1000000` were noise here; leave them off (they use `65` on 16 GB and PRO 6000). |
 | Pack | Official `jesdga/Qwen4-35B-A3B-Basalt` rev **`85d2c8607e`** (46,176,601,478 bytes, SHA-256 `40f7b2c0449eef1bc0d4002776a88d307df57a3ed9e11b0bddf198e9a153dee9`) bundles DFlash2, so RC2 drops `--dflash2`. Legacy `4c3f4dbf3b` (45,373,384,493 bytes) still needs the external drafter. | Keep [`batschu/Qwen4-35B-A3B-NVFP4-Basalt`](https://huggingface.co/batschu/Qwen4-35B-A3B-NVFP4-Basalt): **42.26 GiB**, SHA-256 `8b547b03c5be28f8738545cfe82d5b02ebd0a337368b39ffb30310f2c7de94c5`, converted from FP8, **no bundled DFlash2**. Keep `--dflash2`. Do not re-download the 43 GiB bundled pack for this recipe. |
 | Drafter vs MTP | On their 32 GB 5090 `community-1` preset, built-in MTP still wins prose (**502.8** vs DFlash2 **454.2**) and cold conv (**539.3** vs **531.2**). DFlash2 wins struct (**1,190.9** vs **691.0**). | Same shape, our prompts: unconstrained German prose is ~3% slower on DFlash2 (`225.8` vs `233.0 tok/s`). Code, JSON, reasoning, and the 1M needle stay on DFlash2 `t=8`. Drop `--dflash2` and `--exp` only for a prose-only chat box. |
 | Context | Desktop 5090 long-context receipts they publish go to **512K** (`335.41 tok/s` on an older Wave-4 `df2_max_t=8` run, `26.5 GiB`). | Measured here through **989,443** tokens at **106.0 tok/s** (`--max-context 1048576`, elastic INT8 KV, 68 °C). |
 | KV | Their promoted cards use `--kv int8`. | Same. `--kv k8v4` and `--kv nvfp4` broke `c=8` on this GPU (no shared-window kernel; aggregate fell to ~22–24 tok/s) and were not bit-exact. |
+
+### 2026-12-05 live A/B on olares-70e3 (`4e74c440` → `d3ddafb4`)
+
+Same script (`scripts/bench-live-decode.sh`), same service flags, model loaded fresh for each arm. Greedy SHA-256 stayed `bb3f32d650`, `56189b7c76`, `caff6644ae`. Reasoning character counts matched too (`0/1285`, `2038/320`, `1561/829`). `t=1.0` hashes differ by sampling and are not a parity check. Rollback binary: `/opt/basalt-qwen4-maxrio-rollback-4e74c440/basalt`.
+
+| Workload | `4e74c440` | `d3ddafb4` | `d3ddafb4` repeat |
+| --- | ---: | ---: | ---: |
+| Greedy 3-prompt mean | 365.5 tok/s | **370.0** | **376.8** |
+| German prose greedy | 240.1 | 244.6 | 247.2 |
+| Python greedy | 528.5 | 530.4 | 548.0 |
+| Structured JSON greedy | 328.0 | 334.9 | 335.2 |
+| Reasoning `none` / `low` / `high` | 519.8 / 452.9 / 500.0 | 539.9 / 459.3 / 508.3 | 538.8 / 466.8 / 508.3 |
+| Concurrency `c=8` | 581.1 | **596.8** | **592.4** |
+| VRAM after load | 21,374 MiB | 21,370 MiB | already warm |
+
+The older headline table (514.7 tok/s peak Python, 353.7 greedy mean) is the 4 December suite, not this paired run. Today's `4e74c440` arm was already faster than that writeup, so only the two columns above are the RC2 delta.
 
 ---
 
@@ -143,8 +159,9 @@ sudo systemctl enable --now olares-perfmode.service
 ```bash
 git clone -b qwen4-nvfp4 https://github.com/Maxrio9/basalt.git /opt/basalt-qwen4-maxrio
 cd /opt/basalt-qwen4-maxrio
-git checkout 4e74c440c1feafe52050b5a7c81c3d1e988e2bcc
-test "$(git rev-parse HEAD)" = "4e74c440c1feafe52050b5a7c81c3d1e988e2bcc"
+git checkout d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c
+test "$(git rev-parse HEAD)" = "d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c"
+git apply /PATH/TO/Qwen4-35B-A3B-RTX5090M-Basalt/patches/before-load.patch
 python3 -m venv .venv
 .venv/bin/pip install --upgrade pip
 .venv/bin/pip install -r requirements.txt huggingface_hub
@@ -213,14 +230,14 @@ chmod +x scripts/smoke-test.sh
 Paste this directly into Claude Code, Codex, or Hermes:
 
 ```text
-Set up Qwen4-35B-A3B (Maxrio9/basalt qwen4-nvfp4 pinned at 4e74c440 + NVFP4 + graphed DFlash 2 + Dynamic Vision + 1M Elastic INT8 KV + --ple-io ram) on this 24 GB NVIDIA RTX 5090 Laptop GPU (Olares One or another 24 GB Blackwell laptop) using the batschu AI Lab recipe:
+Set up Qwen4-35B-A3B (Maxrio9/basalt qwen4-nvfp4 pinned at d3ddafb4 + NVFP4 + graphed DFlash 2 + Dynamic Vision + 1M Elastic INT8 KV + --ple-io ram) on this 24 GB NVIDIA RTX 5090 Laptop GPU (Olares One or another 24 GB Blackwell laptop) using the batschu AI Lab recipe:
 https://github.com/batschu/Qwen4-35B-A3B-RTX5090M-Basalt
 
-This is not the aktor-lab desktop recipe (https://github.com/aktor-lab/Qwen4-Basalt-NVFP4). Do not use --tier 16gb or --mmap-experts (a 24 GB 5090M holds all 10,240 experts resident). Do not use --tier 32gb-5090 defaults (df2_max_t=40 is the 32 GB / 450 W desktop setting and lost at 8 streams under the 175 W laptop cap). Do not build branch tip d3ddafb4; the numbers in this recipe were measured on 4e74c440.
+This is not the aktor-lab desktop recipe (https://github.com/aktor-lab/Qwen4-Basalt-NVFP4). Do not use --tier 16gb or --mmap-experts (a 24 GB 5090M holds all 10,240 experts resident). Do not use --tier 32gb-5090 defaults (df2_max_t=40 is the 32 GB / 450 W desktop setting and lost at 8 streams under the 175 W laptop cap). Do build d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c; that is the measured pin. Keep df2_max_t=8, --ple-io ram, and the external DFlash 2 drafter.
 
 Steps:
 1. If running on Olares One, install ioport and enable configs/olares-perfmode.service to unlock 175 W GPU TGP.
-2. Clone https://github.com/Maxrio9/basalt into /opt/basalt-qwen4-maxrio, git checkout 4e74c440c1feafe52050b5a7c81c3d1e988e2bcc, and verify git rev-parse HEAD. Create its Python venv, and build bin/basalt with CUDA 13+ (-DCMAKE_CUDA_ARCHITECTURES=120 -DBASALT_MODELS=qwen4exp).
+2. Clone https://github.com/Maxrio9/basalt into /opt/basalt-qwen4-maxrio, git checkout d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c, verify git rev-parse HEAD, and git apply patches/before-load.patch from this recipe (the unit passes --before-load, which RC2 does not accept without that patch). Create its Python venv, and build bin/basalt with CUDA 13+ (-DCMAKE_CUDA_ARCHITECTURES=120 -DBASALT_MODELS=qwen4exp).
 3. Download the pre-converted pack and the external DFlash 2 drafter (no conversion). Pack SHA-256 is 8b547b03c5be28f8738545cfe82d5b02ebd0a337368b39ffb30310f2c7de94c5 (42.26 GiB, converted from FP8, no bundled DFlash2). Do not replace it with jesdga revision 85d2c8607e.
    - hf download batschu/Qwen4-35B-A3B-NVFP4-Basalt Qwen4-35B-A3B-NVFP4.basalt --local-dir /srv/models/basalt
    - hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir /srv/models/hf/Qwen4-35B-A3B-Dflash2
