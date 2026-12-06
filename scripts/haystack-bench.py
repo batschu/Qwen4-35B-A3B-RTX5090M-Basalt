@@ -195,7 +195,7 @@ def run_one(label, n_lines, needle, salt, timeout):
 
 
 def main():
-    print("=== HAYSTACK d3ddafb4 ===", flush=True)
+    print("=== HAYSTACK 96d5198d ===", flush=True)
     print("warmup", flush=True)
     chat("Reply with the single word ready.", 300)
     vram, power, temp, ram = gpu_ram()

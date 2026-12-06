@@ -5,7 +5,7 @@ Production recipe for running **`Qwen4-35B-A3B`** (NVFP4 + graphed **DFlash 2** 
 - **Live Recipe Page:** https://batschu.com/recipes/qwen4-35b-a3b-rtx5090m/
 - **Pre-Converted `.basalt` Pack (Hugging Face):** [`batschu/Qwen4-35B-A3B-NVFP4-Basalt`](https://huggingface.co/batschu/Qwen4-35B-A3B-NVFP4-Basalt) (`42.26 GiB`, ready to run — no conversion needed)
 - **DFlash 2 Block Drafter:** [`RadixArk/Qwen4-35B-A3B-Dflash2`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) (`754 MiB`)
-- **Engine (measured pin):** [`Maxrio9/basalt`](https://github.com/Maxrio9/basalt/commit/d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c) `qwen4-nvfp4` @ **`d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c`** (Unified RC2). Same flags as the laptop recipe (`df2_max_t=8`, `--ple-io ram`, external DFlash 2). On 2026-12-05 this replaced `4e74c440` after a same-box A/B: greedy SHA-256 stayed `bb3f32d650` / `56189b7c76` / `caff6644ae`, greedy mean **365.5 → 370.0 tok/s** (repeat **376.8**), `c=8` **581.1 → 596.8** (repeat **592.4**). Apply `patches/before-load.patch` after checkout; RC2 still does not expose `--before-load` on its own.
+- **Engine (measured pin):** [`Maxrio9/basalt`](https://github.com/Maxrio9/basalt/commit/96d5198dce32ed8c315bca29c5dfb467d818a5bc) `qwen4-nvfp4-rtx5090` @ **`96d5198dce32ed8c315bca29c5dfb467d818a5bc`** (RC3 `sm_120` stack on `d3ddafb4` + CallitaCrushes MIT `q80p_center_seed` / `batch_vhead_screen` `3e617cbf` + conversation-cache budget enforcement `c3727867` + `d72817f5` reduction-order alignment). Same laptop flags (`df2_max_t=8`, `--ple-io ram`, external DFlash 2). On 2026-12-06 this replaced `d3ddafb4` after a same-box A/B on `olares-70e3` (also deployed & smoke-tested on `olares-6da0`): greedy mean **371.9 → 396.6 tok/s** (repeat **399.2**, **+6.6–7.3%**), Python **540.9 → 560.3 tok/s** (repeat **557.3**), German prose **242.2 → 268.3 tok/s** (repeat **273.4**), `c=4` **480.6 → 518.5** (repeat **524.7**), `c=8` **594.5 → 650.6 tok/s** (repeat **668.5**, **+9.4–12.4%**), VRAM unchanged (`21,370 MiB`). Self-consistency (`96d5198d` DFlash 2 vs `96d5198d --spec 0`): **100% bit-exact** on all 3 solo prompts and `8/8` `c=8` streams (`d314878080` / `6019d75c1e` / `f2862c7dce`; shifted vs `d3ddafb4` due to `d72817f5`'s 82-SM `dense_tc` one-tile alignment). Apply `patches/before-load.patch` after checkout; RC3 still does not expose `--before-load` on its own.
 - **Upstream recipe set:** [`aktor-lab/Qwen4-Basalt-NVFP4`](https://github.com/aktor-lab/Qwen4-Basalt-NVFP4) (Lasse & Niklas Lenz). The 24 GB laptop deltas are in [How this differs](#how-this-differs-from-aktor-labqwen4-basalt-nvfp4).
 - **Production PLE path:** `--ple-io ram` on the Olares One (96 GB DDR5). Same-box confirm after the flag flip: greedy mean **361.8 tok/s**, Python **521.0 tok/s**, `c=8` **572.9 tok/s**, SHA-256 unchanged (`bb3f32d650`, `56189b7c76`, `caff6644ae`).
 
@@ -61,17 +61,49 @@ Live confirm after enabling `--ple-io ram`: greedy mean **361.8**, Python **521.
 
 ## How this differs from aktor-lab/Qwen4-Basalt-NVFP4
 
-[`aktor-lab/Qwen4-Basalt-NVFP4`](https://github.com/aktor-lab/Qwen4-Basalt-NVFP4) is the multi-tier Blackwell recipe (16 GB through DGX Spark) by the same engine authors. Checked against that README on 2026-12-05. Their desktop numbers below are **their** stock-clock receipts on a 32 GB RTX 5090, not re-runs on this 24 GB / 175 W laptop.
+[`aktor-lab/Qwen4-Basalt-NVFP4`](https://github.com/aktor-lab/Qwen4-Basalt-NVFP4) is the multi-tier Blackwell recipe (16 GB through DGX Spark) by the same engine authors. Checked against that README, `ENGINE_PIN.json`, and `aktor.json` on 2026-12-06. Their desktop numbers below are **their** receipts on a 32 GB RTX 5090 (450 W power limit), not re-runs on this 24 GB / 175 W laptop.
 
-| Topic | aktor-lab (2026-12-05) | This 5090M recipe |
+| Topic | aktor-lab (2026-12-06) | This 5090M recipe |
 | --- | --- | --- |
-| Engine | `qwen4-nvfp4` tip **`d3ddafb4`** (Unified RC2). Auto-selects a pack's bundled DFlash2 section on one `sm_120` card. | **Now the measured pin** on this 5090M, same laptop flags. Greedy outputs matched `4e74c440` exactly. Our FP8 pack has no bundled drafter, so `--dflash2` stays. RC2 does not accept `--before-load` until `patches/before-load.patch`. |
-| Launcher tier | `--tier 32gb-5090` is the 32 GB desktop card (`df2_max_t=40` at 8K). The agent prompt sends **15–24 GB** VRAM to `--tier 16gb` (`--mmap-experts`, partial residency). | A 5090M reports ~24 GB and still holds **10,240/10,240** experts resident (`21.37 GiB`). Do not use `--tier 16gb` or `--mmap-experts`. Do not copy `df2_max_t=40`: single-stream was a tie (`346.7` vs `346.8 tok/s`), but at `c=8` it hit the 171 W cap (`521.8` vs **`570.8 tok/s`** at 157 W for `t=8`). |
+| Engine | Desktop RTX 5090 moved to `qwen4-nvfp4-rtx5090` @ **`96d5198d`** (RC3 `sm_120` stack on `d3ddafb4`: CallitaCrushes MIT `q80p_center_seed` + `batch_vhead_screen` `3e617cbf`, conversation-cache budget enforcement `c3727867`, wide-card `df2_c4_cap=16` on `>=160` SMs `250fdaa9`, and `d72817f5` reduction-order alignment). `ENGINE_PIN.json` and `aktor.json` keep `"RTX 5090 Laptop"`, RTX PRO 4000–5000, and RTX PRO 6000 on **`d3ddafb4`** (PRO 6000 regressed 1.22–2.37% on DF2 prose `c=1` E2E; narrow 82-SM cards were not gated yet). 16 GB rolled back to `6278d542` (no auto-DF2 default); DGX Spark GB10 moved to `8554b537`. | **Gated and pinned to `96d5198d` (`qwen4-nvfp4-rtx5090`)** on this 82-SM 5090M, same laptop flags. Because `250fdaa9` only activates at `>=160` SMs, the 5090M gets `q80p_center_seed` + `batch_vhead_screen` plus `d72817f5`'s 128-tile Q6_K one-tile kernel without the narrow-card `c=4` cap regression: **+6.6–7.3%** greedy mean (**371.9 → 396.6 / 399.2 tok/s**), **+10.8–12.9%** German prose (**242.2 → 268.3 / 273.4**), and **+9.4–12.4%** at `c=8` (**594.5 → 650.6 / 668.5**). Greedy hashes shift vs `d3ddafb4` (as predicted by `aktor-lab`'s `d72817f5_sm120_audit.md`) and match `96d5198d --spec 0` **100% bit-exact** (`3/3` solo + `8/8` `c=8`). Our FP8 pack has no bundled drafter, so `--dflash2` stays. RC3 still needs `patches/before-load.patch` for `--before-load`. |
+| Launcher tier | `--tier 32gb-5090` is the 32 GB desktop card (`df2_max_t=40` at 8K). The agent prompt sends **15–24 GB** VRAM to `--tier 16gb` (`--mmap-experts`, partial residency, `6278d542`). | A 5090M reports ~24 GB and still holds **10,240/10,240** experts resident (`21.37 GiB`). Do not use `--tier 16gb` or `--mmap-experts`. Do not copy `df2_max_t=40`: single-stream was a tie (`346.7` vs `346.8 tok/s`), but at `c=8` it hit the 171 W cap (`521.8` vs **`570.8 tok/s`** at 157 W for `t=8`). |
 | PLE | `--ple-io ram` when host `MemTotal >= 60 GiB` (lever from [`CallitaCrushes/blackwell-builder-lab`](https://github.com/CallitaCrushes/blackwell-builder-lab) `132aba88`). Stages ~20.3 GiB in host RAM, ~3–9 s extra load, bit-exact. Their 32 GB 5090 saw **+0.5–1.1%**. | **Shipped**, and larger on this box: levers A/B **363.0 / 522.8 / 571.5** vs `direct` **353.3 / 510.0 / 559.6** (mean / Python / `c=8`), then live **361.8 / 521.0 / 572.9**. `a3b_down_stream_min=65` and `1000000` were noise here; leave them off (they use `65` on 16 GB and PRO 6000). |
-| Pack | Official `jesdga/Qwen4-35B-A3B-Basalt` rev **`85d2c8607e`** (46,176,601,478 bytes, SHA-256 `40f7b2c0449eef1bc0d4002776a88d307df57a3ed9e11b0bddf198e9a153dee9`) bundles DFlash2, so RC2 drops `--dflash2`. Legacy `4c3f4dbf3b` (45,373,384,493 bytes) still needs the external drafter. | Keep [`batschu/Qwen4-35B-A3B-NVFP4-Basalt`](https://huggingface.co/batschu/Qwen4-35B-A3B-NVFP4-Basalt): **42.26 GiB**, SHA-256 `8b547b03c5be28f8738545cfe82d5b02ebd0a337368b39ffb30310f2c7de94c5`, converted from FP8, **no bundled DFlash2**. Keep `--dflash2`. Do not re-download the 43 GiB bundled pack for this recipe. |
-| Drafter vs MTP | On their 32 GB 5090 `community-1` preset, built-in MTP still wins prose (**502.8** vs DFlash2 **454.2**) and cold conv (**539.3** vs **531.2**). DFlash2 wins struct (**1,190.9** vs **691.0**). | Same shape, our prompts: unconstrained German prose is ~3% slower on DFlash2 (`225.8` vs `233.0 tok/s`). Code, JSON, reasoning, and the 1M needle stay on DFlash2 `t=8`. Drop `--dflash2` and `--exp` only for a prose-only chat box. |
-| Context | Desktop 5090 long-context receipts they publish go to **512K** (`335.41 tok/s` on an older Wave-4 `df2_max_t=8` run, `26.5 GiB`). | Measured here through **989,443** tokens at **106.0 tok/s** (`--max-context 1048576`, elastic INT8 KV, 68 °C). |
+| Pack & `aktor-verify` | Official `jesdga/Qwen4-35B-A3B-Basalt` rev **`85d2c8607e`** (46,176,601,478 bytes, SHA-256 `40f7b2c0449eef1bc0d4002776a88d307df57a3ed9e11b0bddf198e9a153dee9`) bundles DFlash2, so RC2/RC3 drop `--dflash2`. Legacy `4c3f4dbf3b` (45,373,384,493 bytes) still needs the external drafter. `aktor-verify 0.1.6` checks `aktor.json` (which currently maps `"RTX 5090 Laptop"` to `d3ddafb4` + official `jesdga` pack hashes). | Keep [`batschu/Qwen4-35B-A3B-NVFP4-Basalt`](https://huggingface.co/batschu/Qwen4-35B-A3B-NVFP4-Basalt): **42.26 GiB**, SHA-256 `8b547b03c5be28f8738545cfe82d5b02ebd0a337368b39ffb30310f2c7de94c5`, converted from FP8, **no bundled DFlash2**. Keep `--dflash2`. Do not re-download the 43 GiB bundled pack for this recipe. (If you run upstream `aktor-verify` against this setup, expect an expected mismatch on both weight hash and the `RTX 5090 Laptop` engine pin.) |
+| Drafter vs MTP | On their 32 GB 5090 `community-1` preset, built-in MTP still wins prose (**502.8** vs DFlash2 **454.2**) and cold conv (**539.3** vs **531.2**). DFlash2 wins struct (**1,190.9** vs **691.0**). | Same shape on earlier builds; on RC3 `96d5198d`, greedy German prose jumped to **268.3–273.4 tok/s** (+11–13% vs `d3ddafb4`). Code, JSON, reasoning, and the 1M needle stay on DFlash2 `t=8`. Drop `--dflash2` and `--exp` only for a prose-only chat box. |
+| Context | Desktop 5090 long-context receipts they publish go to **512K** (`335.41 tok/s` on an older Wave-4 `df2_max_t=8` run, `26.5 GiB`); RC3 `96d5198d` passed 16K/64K/127K retrieval (`18/18`) and 900 s `c=8` 32K soak on PRO 6000. | Measured here on `96d5198d` through **987,306** tokens (**5,180 tok/s** prefill, `23.3 GiB` VRAM, 63 °C, **PASS**), and earlier **989,443** tokens at **106.0 tok/s** (`--max-context 1048576`, elastic INT8 KV). |
 | KV | Their promoted cards use `--kv int8`. | Same. `--kv k8v4` and `--kv nvfp4` broke `c=8` on this GPU (no shared-window kernel; aggregate fell to ~22–24 tok/s) and were not bit-exact. |
+
+### 2026-12-06 live A/B on olares-70e3 (`d3ddafb4` → `96d5198d`, RC3 `qwen4-nvfp4-rtx5090`)
+
+Same script (`scripts/bench-live-decode.sh`), same production flags (`df2_max_t=8,df2_solo_policy=0,q80p_2048=1`, `--ple-io ram`, external DFlash 2), model loaded fresh for A1 (`d3ddafb4`) and B1 (`96d5198d`), plus immediate warm repeat B2 (`96d5198d`). Rollback binary on both Olares One boxes (`olares-70e3` and `olares-6da0`): `/opt/basalt-qwen4-maxrio-rollback-d3ddafb4/basalt`.
+
+| Workload | `d3ddafb4` (A1) | `96d5198d` (B1 cold) | `96d5198d` (B2 repeat) | Delta (B1–B2 vs A1) |
+| --- | ---: | ---: | ---: | ---: |
+| **Greedy 3-prompt mean** | 371.9 tok/s | **396.6** | **399.2** | **+6.6% / +7.3%** |
+| German prose greedy | 242.2 | **268.3** | **273.4** | **+10.8% / +12.9%** |
+| Python greedy | 540.9 | **560.3** | **557.3** | **+3.6% / +3.0%** |
+| Structured JSON greedy (`12/12` valid) | 332.6 | **361.2** | **366.9** | **+8.6% / +10.3%** |
+| Default `t=1.0` mean | 331.4 | 336.9 | 326.9 | sampling variance |
+| Reasoning `none` / `low` / `high` | 541.5 / 465.9 / 509.2 | **556.1** / 460.2 / **510.4** | **546.4** / 457.8 / 507.1 | +0.9–2.7% (`none`), ~flat |
+| Concurrency `c=1` | 270.2 | **289.9** | **289.6** | **+7.3% / +7.2%** |
+| Concurrency `c=4` | 480.6 | **518.5** | **524.7** | **+7.9% / +9.2%** |
+| **Concurrency `c=8`** | 594.5 | **650.6** | **668.5** | **+9.4% / +12.4%** (`81–84` / stream) |
+| VRAM after load | 21,370 MiB | **21,370 MiB** | warm (22,220 MiB) | **0 MiB** |
+
+- **Bit-exact self-consistency check (`96d5198d` DFlash 2 vs `96d5198d --spec 0`):** **PASS** — `3/3` solo greedy prompts (`d314878080`, `6019d75c1e`, `f2862c7dce`; Structured JSON `12/12` valid) **and** `8/8` concurrent `c=8` streams matched `96d5198d --spec 0` bit-for-bit (`0` drift). The hash shift vs `d3ddafb4` (`bb3f32d650` / `56189b7c76` / `caff6644ae`) matches `aktor-lab`'s `d72817f5_sm120_audit.md` prediction for 82-SM cards (`dense_tc` `one_ok` raised from `plan_sms` to `160`, moving 128-tile Q6_K `attn_output`/`ssm_out` onto the one-tile reduction order used on 170–188 SM cards and GB10).
+- **Second Olares One (`olares-6da0`) verification:** deployed identical `96d5198d` binary (`sha256: 329dd61b…`), `smoke-test.sh` passed warm at **520.8 tok/s** wall (`500` tok in `0.96 s`, `n_ctx=1048576`, `image` modality, clean `reasoning_effort=low` split).
+
+### 2026-12-06 needle-in-a-haystack on `96d5198d`
+
+Same protocol as the 2026-12-05 run (`scripts/haystack-bench.py`, one `[VERIFIED_ARCHIVE]` passphrase at 50% depth, unique log lines, greedy, `max_tokens 48`; `64K–512K` after calibration, `~1M` fresh service start). All four needles + reclaim passed:
+
+| Prompt tokens | TTFT | Engine prefill | Engine decode (short reply) | Expert cache | VRAM / RAM | Needle |
+| ---: | ---: | ---: | ---: | --- | --- | --- |
+| **69,232** | 8.7 s | **8,475 tok/s** | 267.0 tok/s (`310.6` wall) | all resident (`dl=2.2`) | 22.2 / 49.9 GiB | **PASS** `MAPLE-ORBIT-4418` |
+| **289,163** | 38.9 s | **7,505 tok/s** | 209.6 tok/s (`246.8` wall) | **99.9%** hit, 0.6% PCIe | 23.3 / 50.7 GiB | **PASS** `CEDAR-RIDGE-2207` |
+| **578,259** | 92.6 s | **6,345 tok/s** | 160.6 tok/s (`186.4` wall) | **97.2%** hit, 6.5% PCIe | 23.3 / 53.9 GiB | **PASS** `BIRCH-LANTERN-8831` |
+| **987,306** | 190.9 s | **5,180 tok/s** | 23.7 tok/s (`10` tok reply) | **85.9%** hit, 24.3% PCIe | 23.3 GiB, 63 °C / 48.5 GiB | **PASS** `ASPEN-VECTOR-1190` |
+| **Reclaim** (40 pt) | 5.1 s | — | 316.1 tok/s (`480.4` wall) | `dl=3.7`, `acc=100%` | 21.6 GiB | **PASS** `PINE-RECLAIM-7712` |
 
 ### 2026-12-05 live A/B on olares-70e3 (`4e74c440` → `d3ddafb4`)
 
@@ -167,12 +199,12 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now olares-perfmode.service
 ```
 
-### 2. Build `Maxrio9/basalt` (`qwen4-nvfp4`, CUDA 13+ `sm_120`)
+### 2. Build `Maxrio9/basalt` (`qwen4-nvfp4-rtx5090`, CUDA 13+ `sm_120`)
 ```bash
-git clone -b qwen4-nvfp4 https://github.com/Maxrio9/basalt.git /opt/basalt-qwen4-maxrio
+git clone -b qwen4-nvfp4-rtx5090 https://github.com/Maxrio9/basalt.git /opt/basalt-qwen4-maxrio
 cd /opt/basalt-qwen4-maxrio
-git checkout d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c
-test "$(git rev-parse HEAD)" = "d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c"
+git checkout 96d5198dce32ed8c315bca29c5dfb467d818a5bc
+test "$(git rev-parse HEAD)" = "96d5198dce32ed8c315bca29c5dfb467d818a5bc"
 git apply /PATH/TO/Qwen4-35B-A3B-RTX5090M-Basalt/patches/before-load.patch
 python3 -m venv .venv
 .venv/bin/pip install --upgrade pip
@@ -222,7 +254,7 @@ chmod +x scripts/smoke-test.sh
 1. **Blackwell (`sm_120`) + CUDA 13.0+ Required:** Basalt's native NVFP4 tensor-core kernels target NVIDIA Blackwell (`RTX 5090M`, `RTX 5090`, `RTX 5080`, `RTX 5070 Ti`, `RTX 5060 Ti`).
 2. **DFlash 2 vs. MTP Trade-off:** DFlash 2 (`df2_max_t=8,df2_solo_policy=0,q80p_2048=1`) gives **+30–51%** on coding and reasoning, **+13%** at `c=4`, **+19%** at 989K context, and **saves 776 MiB VRAM**. On unconstrained German prose it is ~3% slower than MTP (`225.8` vs `233.0 tok/s`). Remove `--dflash2` and `--exp` if you prefer pure MTP.
 3. **Pass `--answer-room 0` for HTTP benchmarks:** Avoids Basalt's `--answer-room auto` prematurely truncating reasoning runs and triggering a re-prefill.
-4. **`--ple-io ram` wants ≥64 GB host RAM:** This unit stages the ~20.3 GiB PLE table in RAM (Olares One has 96 GB; `LimitMEMLOCK=infinity` is set). Under 64 GB host RAM, switch the flag to `--ple-io direct` and put the pack on a fast NVMe. PLE stays out of the 24 GB VRAM budget either way.
+4. **`--ple-io ram` wants ≥64 GB host RAM (and unfragmented pages):** This unit stages the ~20.3 GiB PLE table in RAM (Olares One has 96 GB; `LimitMEMLOCK=infinity` is set). Under 64 GB host RAM, switch the flag to `--ple-io direct` and put the pack on a fast NVMe. PLE stays out of the 24 GB VRAM budget either way. If heavy burst workloads leave host RAM fragmented (very few order-9/10 blocks in `/proc/buddyinfo`), `cudaHostRegister` can stall in kernel `compact_zone`; run `sync && echo 3 > /proc/sys/vm/drop_caches && echo 1 > /proc/sys/vm/compact_memory` before loading.
 5. **Video Modality:** Images work out of the box (`--vision dynamic`). Video decoding additionally requires FFmpeg shared libraries (`libavcodec`, `libavformat`, `libavutil`, `libswscale`).
 
 ---
@@ -231,8 +263,8 @@ chmod +x scripts/smoke-test.sh
 
 - **Base Model:** [`Qwen/Qwen4-35B-A3B`](https://huggingface.co/Qwen/Qwen4-35B-A3B) (Apache 2.0)
 - **Upstream Inference Engine:** Jesus Gulfo ([`jesdga95/basalt`](https://github.com/jesdga95/basalt), PR `#1263`)
-- **Optimized `qwen4-nvfp4` Blackwell Kernels & DFlash 2 Graph Engine:** Lasse ([`Maxrio9`](https://github.com/Maxrio9) / `@lasse_ai`) & Niklas Lenz ([`Nipale-ai`](https://github.com/Nipale-ai) / `@niklaslenz_ai`) via [`Maxrio9/basalt`](https://github.com/Maxrio9/basalt) & [`aktor-lab/Qwen4-Basalt-NVFP4`](https://github.com/aktor-lab/Qwen4-Basalt-NVFP4)
-- **`--ple-io ram` lever:** [`CallitaCrushes/blackwell-builder-lab`](https://github.com/CallitaCrushes/blackwell-builder-lab) (`132aba88`), measured and adopted on this 5090M
+- **Optimized `qwen4-nvfp4` / `qwen4-nvfp4-rtx5090` Blackwell Kernels & DFlash 2 Graph Engine:** Lasse ([`Maxrio9`](https://github.com/Maxrio9) / `@lasse_ai`) & Niklas Lenz ([`Nipale-ai`](https://github.com/Nipale-ai) / `@niklaslenz_ai`) via [`Maxrio9/basalt`](https://github.com/Maxrio9/basalt) & [`aktor-lab/Qwen4-Basalt-NVFP4`](https://github.com/aktor-lab/Qwen4-Basalt-NVFP4)
+- **`--ple-io ram` lever & `q80p_center_seed` / `batch_vhead_screen` pair:** [`CallitaCrushes/blackwell-builder-lab`](https://github.com/CallitaCrushes/blackwell-builder-lab) (MIT License, `132aba88` / `3e617cbf`), measured and adopted on this 5090M
 - **DFlash 2 Block Drafter:** [`RadixArk/Qwen4-35B-A3B-Dflash2`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)
 
 ---
@@ -242,18 +274,18 @@ chmod +x scripts/smoke-test.sh
 Paste this directly into Claude Code, Codex, or Hermes:
 
 ```text
-Set up Qwen4-35B-A3B (Maxrio9/basalt qwen4-nvfp4 pinned at d3ddafb4 + NVFP4 + graphed DFlash 2 + Dynamic Vision + 1M Elastic INT8 KV + --ple-io ram) on this 24 GB NVIDIA RTX 5090 Laptop GPU (Olares One or another 24 GB Blackwell laptop) using the batschu AI Lab recipe:
+Set up Qwen4-35B-A3B (Maxrio9/basalt qwen4-nvfp4-rtx5090 pinned at 96d5198d + NVFP4 + graphed DFlash 2 + Dynamic Vision + 1M Elastic INT8 KV + --ple-io ram) on this 24 GB NVIDIA RTX 5090 Laptop GPU (Olares One or another 24 GB Blackwell laptop) using the batschu AI Lab recipe:
 https://github.com/batschu/Qwen4-35B-A3B-RTX5090M-Basalt
 
-This is not the aktor-lab desktop recipe (https://github.com/aktor-lab/Qwen4-Basalt-NVFP4). Do not use --tier 16gb or --mmap-experts (a 24 GB 5090M holds all 10,240 experts resident). Do not use --tier 32gb-5090 defaults (df2_max_t=40 is the 32 GB / 450 W desktop setting and lost at 8 streams under the 175 W laptop cap). Do build d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c; that is the measured pin. Keep df2_max_t=8, --ple-io ram, and the external DFlash 2 drafter.
+This is not the aktor-lab desktop recipe (https://github.com/aktor-lab/Qwen4-Basalt-NVFP4). Do not use --tier 16gb or --mmap-experts (a 24 GB 5090M holds all 10,240 experts resident). Do not use --tier 32gb-5090 defaults (df2_max_t=40 is the 32 GB / 450 W desktop setting and lost at 8 streams under the 175 W laptop cap). Do build 96d5198dce32ed8c315bca29c5dfb467d818a5bc from branch qwen4-nvfp4-rtx5090; that is the measured RC3 pin on the 82-SM 5090M (396.6-399.2 greedy mean, 650.6-668.5 c=8, 100% bit-exact vs --spec 0). Keep df2_max_t=8, --ple-io ram, and the external DFlash 2 drafter.
 
 Steps:
 1. If running on Olares One, install ioport and enable configs/olares-perfmode.service to unlock 175 W GPU TGP.
-2. Clone https://github.com/Maxrio9/basalt into /opt/basalt-qwen4-maxrio, git checkout d3ddafb4cd75557d9fc17e2e5bcd7a6ae67aae3c, verify git rev-parse HEAD, and git apply patches/before-load.patch from this recipe (the unit passes --before-load, which RC2 does not accept without that patch). Create its Python venv, and build bin/basalt with CUDA 13+ (-DCMAKE_CUDA_ARCHITECTURES=120 -DBASALT_MODELS=qwen4exp).
+2. Clone https://github.com/Maxrio9/basalt -b qwen4-nvfp4-rtx5090 into /opt/basalt-qwen4-maxrio, git checkout 96d5198dce32ed8c315bca29c5dfb467d818a5bc, verify git rev-parse HEAD, and git apply patches/before-load.patch from this recipe (the unit passes --before-load, which RC3 does not accept without that patch). Create its Python venv, and build bin/basalt with CUDA 13+ (-DCMAKE_CUDA_ARCHITECTURES=120 -DBASALT_MODELS=qwen4exp).
 3. Download the pre-converted pack and the external DFlash 2 drafter (no conversion). Pack SHA-256 is 8b547b03c5be28f8738545cfe82d5b02ebd0a337368b39ffb30310f2c7de94c5 (42.26 GiB, converted from FP8, no bundled DFlash2). Do not replace it with jesdga revision 85d2c8607e.
    - hf download batschu/Qwen4-35B-A3B-NVFP4-Basalt Qwen4-35B-A3B-NVFP4.basalt --local-dir /srv/models/basalt
    - hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir /srv/models/hf/Qwen4-35B-A3B-Dflash2
 4. Generate /etc/llama/api-key (chmod 600) if missing.
 5. Install configs/basalt-qwen4.service to /etc/systemd/system/basalt-qwen4.service (keep --vision dynamic --max-context 1048576 --kv int8 --ple-io ram --max-running 8 --resident-experts --conversation-cache-mib 16384 --answer-room 0 --spec 8 --dflash2 /srv/models/hf/Qwen4-35B-A3B-Dflash2 --exp df2_max_t=8,df2_solo_policy=0,q80p_2048=1), reload systemd, and start the service.
-6. Run scripts/smoke-test.sh to confirm n_ctx=1048576, image modality, ~450-500 tok/s Python decode, and clean reasoning_effort separation.
+6. Run scripts/smoke-test.sh to confirm n_ctx=1048576, image modality, ~500-520 tok/s Python decode, and clean reasoning_effort separation.
 ```
