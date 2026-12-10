@@ -1,5 +1,5 @@
 [Unit]
-Description=Basalt v0.7.2+: Qwen4-35B-A3B Unbound v1.2 GPTQ-NVFP4 + MXFP8L4 + DFlash2 + 1M NVFP4 KV + Vision (:8080)
+Description=Basalt v0.7.2+: Qwen4-35B-A3B Unbound v1.2 GPTQ-NVFP4 + MXFP8L4 + DFlash2 + INT8 KV + Vision (:8080)
 After=network-online.target nvidia-persistenced.service nvidia-powerd.service olares-perfmode.service
 Wants=network-online.target
 
@@ -17,7 +17,7 @@ ExecStart=/opt/basalt-v072/bin/basalt serve /srv/models/basalt/Qwen4-35B-A3B-Unb
   --allowed-host "*" \
   --vision dynamic \
   --max-context 1048576 \
-  --kv nvfp4 \
+  --kv int8 \
   --ple-io ram \
   --max-running 8 \
   --resident-experts \
@@ -25,6 +25,7 @@ ExecStart=/opt/basalt-v072/bin/basalt serve /srv/models/basalt/Qwen4-35B-A3B-Unb
   --vram-reserve-mib 600 \
   --conversation-cache-mib 16384 \
   --answer-room 0 \
+  --reasoning-effort xhigh \
   --idle-unload 600 \
   --min-free-vram-mib 20000
 Restart=on-failure

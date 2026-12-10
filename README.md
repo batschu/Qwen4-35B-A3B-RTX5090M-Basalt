@@ -40,9 +40,16 @@ Production recipe for running **`Qwen4-35B-A3B`** on a single **24 GB NVIDIA RTX
    - Official `jesdga` stock weights had 1 stray CJK char in thinking and hit `effort=low` think bloat (burning **2,494 reasoning chars** and hitting the 1,200-token cap with 0 answer chars on math, and taking **763 tokens** — 2.3× more — on the exact same German logic puzzle).
 3. **`--ple-io ram` + `IQ4_NL` PLE (`10.7 GiB`):**
    In `v0.7.2`, the 10M-row PLE n-gram table shrinks from `20.3 GiB` (`Q8_0`) to **`10.7 GiB` (`IQ4_NL`)**, fitting comfortably in DDR5 system RAM (`--ple-io ram`) with zero NVMe I/O stalls and dropping TTFT to **31–36 ms**!
-4. **The 1M-Context Breakthrough (`--kv nvfp4` vs. `--kv int8` on `MXFP8L4`):**
-   Because `MXFP8L4` uses `22.98 GiB` baseline VRAM, an `11.3 GiB` `int8` KV cache at 989K tokens forces the expert cache hit rate down to `55.1%` (`24.1 tok/s`). Switching to Basalt `v0.7.2`'s Hadamard-rotated **`--kv nvfp4`** (`7.0 KB/tok` instead of `11.8 KB/tok`) restores **`92.3%` expert cache hit at 989,472 (~1M) tokens**, nearly doubles 1M prefill (`5,142 → 9,347 tok/s`, `106.3 s` TTFT), and **6.6× boosts 1M live decode (`24.1 → 159.4 tok/s`)** while saving `9.6 GiB` host RAM!
-   - **Rule of thumb:** Use **`--kv nvfp4`** if you run 512K–1M contexts on `MXFP8L4` (`159.4 tok/s` at 1M!). Use **`--kv int8`** if you stay ≤ 512K (`232–334 tok/s`, 0/6 CJK leaks).
+4. **CRITICAL `xhigh` Quality Finding (`--kv int8` vs. `--kv nvfp4`):**
+   Do **NOT** trade quality for speed! We ran a strict 5-task **`reasoning_effort="xhigh"`** (`max_tokens=6144`, `t=0.0`) quality & accuracy audit (modular arithmetic `7^2026 mod 100`, executable O(n log n) Python algorithm verified against 4 unit tests, a German 4×4 logic puzzle with a built-in contradiction trap, German tenancy law § 556 Abs. 3 BGB + objection letter, and a clean German technical writeup):
+
+| Setup (`Basalt v0.7.2+`, `xhigh`, `max_tokens=6144`) | Score | Avg Decode | Total Wall | CJK Leaks (Ans / Think) | Verdict |
+| --- | :---: | ---: | ---: | :---: | --- |
+| **`Unbound v1.2 MXFP8L4` + `--kv int8`** | **5 / 5 PASS** | **337.2 tok/s** | 51.3 s | **0 / 0** | **Production Winner** — passed all 5 incl. contradiction trap & § 556 BGB |
+| `Official jesdga v0.7.2` + `--kv int8` | 4 / 5 | 357.8 tok/s | 49.8 s | **2 / 0** | Think-bloat timeout on `Mietrecht_DE` (0 answer chars) + 2 stray Hanzi in German tech text |
+| `Unbound v1.2 MXFP8L4` + `--kv nvfp4` | 3 / 5 | 362.6 tok/s | 51.5 s | 0 / 0 | **Failed 2/5 under `xhigh`:** 4-bit KV noise caused thinking loops (`20.9K–23.4K` think chars, 0 answer) |
+
+   - **Production rule:** Always keep **`--kv int8`** as your default (full quality up to 512K at `232–334 tok/s`, **5/5 `xhigh` PASS**, **0 CJK leaks**). Only use `--kv nvfp4` opt-in for non-`xhigh` 512K–1M document scans (`9,347 tok/s` prefill, `159.4 tok/s` decode at 989K).
 
 ---
 
@@ -143,6 +150,6 @@ Steps:
    - Recommended (German/daily-driver & MXFP8L4): sandpies/Qwen4-35B-A3B-Unbound-Calib-NVFP4-Basalt -> Qwen4-35B-A3B-Unbound-v1.2-GPTQ-NVFP4-MXFP8L4-DFlash2-v072.basalt (33.43 GiB, verify SHA-256 8bfbda2d...)
    - Or official stock Alibaba max-speed: jesdga/Qwen4-35B-A3B-Basalt -> Qwen4-35B-A3B-NVFP4.basalt (32.02 GiB, verify SHA-256 09bc931b...)
 4. Generate /etc/llama/api-key (chmod 600) if missing.
-5. Install configs/basalt-qwen4.service to /etc/systemd/system/basalt-qwen4.service (keep --vision dynamic --max-context 1048576 --kv nvfp4 --ple-io ram --max-running 8 --resident-experts --conversation-cache-mib 16384 --answer-room 0; use --kv int8 if staying <=512K), reload systemd, and start the service.
+5. Install configs/basalt-qwen4.service to /etc/systemd/system/basalt-qwen4.service (keep --vision dynamic --max-context 1048576 --kv int8 --ple-io ram --max-running 8 --resident-experts --conversation-cache-mib 16384 --answer-room 0 --reasoning-effort xhigh; only use --kv nvfp4 opt-in for non-xhigh >512K scans), reload systemd, and start the service.
 6. Run scripts/smoke-test.sh to confirm n_ctx=1048576, image modality, ~540+ tok/s Python decode, and clean reasoning_effort separation.
 ```
